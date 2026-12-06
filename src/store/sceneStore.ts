@@ -19,7 +19,8 @@ export type PetAnim =
   | 'highfive'
   | 'quirk';
 
-export type GameId = 'ball' | 'finger' | 'hide' | 'highfive';
+/** pet games (built into the world loop) + arcade games (src/game/arcade) */
+export type GameId = 'ball' | 'finger' | 'hide' | 'highfive' | 'bubbles' | 'snacks' | 'fireflies' | 'paws' | 'trace';
 
 export type EffectKind = 'heart' | 'star' | 'coin' | 'sparkle' | 'crumb' | 'text' | 'question' | 'note';
 
@@ -52,6 +53,8 @@ interface SceneState {
   /** a hand is holding food near the pet */
   anticipating: boolean;
   game: GameId | null;
+  /** bumps every time a game (re)starts, so "play again" restarts the same game */
+  gameRun: number;
   gamePicker: boolean;
   score: number;
   trayOpen: boolean;
@@ -71,6 +74,7 @@ export const useSceneStore = create<SceneState>(() => ({
   lonely: false,
   anticipating: false,
   game: null,
+  gameRun: 0,
   gamePicker: false,
   score: 0,
   trayOpen: true,

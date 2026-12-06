@@ -9,6 +9,8 @@ import { usePetStore } from '../../store/petStore';
 import { useSceneStore, type GameId } from '../../store/sceneStore';
 import { handFrameStore, useVisionStatus } from '../../store/visionStore';
 import { tracker, type GestureEvent, type StaticGesture, type TrackedHand, type Vec2 } from '../../vision';
+import type { ArcadeHand } from '../../game/arcade';
+import { createArcadeRunner } from './arcadeRunner';
 
 /**
  * The scene's simulation loop. Runs on requestAnimationFrame, reads the latest
@@ -61,6 +63,8 @@ export interface WorldDom {
   held: RefObject<(HTMLDivElement | null)[]>;
   ball: RefObject<HTMLDivElement | null>;
   fiveTarget: RefObject<HTMLDivElement | null>;
+  /** canvas the arcade mini-games draw on */
+  arcade: RefObject<HTMLCanvasElement | null>;
 }
 
 export interface Layout {
@@ -128,6 +132,8 @@ export function useWorld(dom: WorldDom) {
     let nextWanderAt = performance.now() + 5000;
     let walking = false;
     let prevGame: GameId | null = null;
+    let prevRun = -1;
+    const arcade = createArcadeRunner(() => dom.arcade.current, () => L.current);
     let petOpacityTarget = 1;
     let lastWave = 0;
     let anticipatingPrev = false;
@@ -221,6 +227,7 @@ export function useWorld(dom: WorldDom) {
       petOpacityTarget = 1;
       targetX = null;
       useGameStore.setState({ hint: null });
+      if (!game || !arcade.start(game, t)) arcade.stop();
       if (game === 'ball') {
         Object.assign(ball, { x: w * 0.5, y: h * 0.2, vx: rand(-150, 150), vy: 0, held: false, live: true, carried: false });
         useGameStore.setState({ hint: 'Pinch the ball to grab it, then let go to throw — or swipe left/right to kick it!' });
@@ -261,6 +268,7 @@ export function useWorld(dom: WorldDom) {
           const r = rtFor(e.hand.id);
           r.pinchStartAt = t;
           r.pinchUsed = !!r.held;
+          if (arcade.active) arcade.event({ type: 'pinch-start', at: toScene(e.hand.pinchPoint), handId: e.hand.id });
           break;
         }
         case 'pinch-end': {
@@ -276,7 +284,9 @@ export function useWorld(dom: WorldDom) {
         }
         case 'swipe': {
           const dir = e.direction === 'right' ? 1 : -1;
-          if (scene.game === 'ball' && !ball.held) {
+          if (arcade.active) {
+            if (e.direction === 'left' || e.direction === 'right') arcade.event({ type: 'swipe', direction: e.direction });
+          } else if (scene.game === 'ball' && !ball.held) {
             if (ball.carried) ball.carried = false;
             ball.vx = dir * 950;
             ball.vy = -600;
@@ -290,7 +300,11 @@ export function useWorld(dom: WorldDom) {
           break;
         }
         case 'gesture':
-          if (e.name === 'thumbs_up') brain.thumbsUpReward(g.head);
+          if (arcade.active) {
+            // arcade games use the hand as a controller – keep the pet's own reactions out of the way
+            arcade.event({ type: 'gesture', name: e.name });
+            if (e.name === 'peace' && !arcade.capturesGestures()) brain.openPlayMenu();
+          } else if (e.name === 'thumbs_up') brain.thumbsUpReward(g.head);
           else if (e.name === 'peace') brain.openPlayMenu();
           else if (e.name === 'fist') brain.confusedByFist();
           else if (e.name === 'open_palm' && !scene.game) {
@@ -398,9 +412,10 @@ export function useWorld(dom: WorldDom) {
       const game = scene.game;
       const cameraOn = useVisionStatus.getState().cameraOn;
 
-      if (game !== prevGame) {
+      if (game !== prevGame || scene.gameRun !== prevRun) {
         initGame(game, t);
         prevGame = game;
+        prevRun = scene.gameRun;
       }
 
       const hands: TrackedHand[] = handFrameStore.getState().hands.slice(0, MAX_HANDS);
@@ -415,6 +430,7 @@ export function useWorld(dom: WorldDom) {
       let primary: { hand: TrackedHand; palm: Vec2; tip: Vec2 } | null = null;
       let heldFoodAt: Vec2 | null = null;
       let anticipating = false;
+      const arcadeHands: ArcadeHand[] = [];
 
       for (let i = 0; i < MAX_HANDS; i++) {
         const hand = hands[i];
@@ -436,6 +452,7 @@ export function useWorld(dom: WorldDom) {
         r.vx = hand.velocity.x * scaleX;
         r.vy = hand.velocity.y * scaleY;
         r.speed = Math.hypot(r.vx, r.vy);
+        arcadeHands.push({ id: hand.id, palm, tip, pinch, gesture: hand.gesture, pinching: hand.pinching, vx: r.vx, vy: r.vy });
 
         // cursor
         if (cursor) {
@@ -557,10 +574,13 @@ export function useWorld(dom: WorldDom) {
         });
       }
 
+      // arcade mini-game (draws on its own canvas, steers the pet)
+      const ao = arcade.frame({ t, dt, hands: arcadeHands, pet: { x: petX.get(), head: g.head, mouth: g.mouth } });
+
       // look at the primary hand (or the ball)
       let lx = 0;
       let ly = 0;
-      const lookAt = heldFoodAt ?? (game === 'ball' ? ball : primary ? (game === 'finger' ? primary.tip : primary.palm) : null);
+      const lookAt = ao ? ao.look : heldFoodAt ?? (game === 'ball' ? ball : primary ? (game === 'finger' ? primary.tip : primary.palm) : null);
       if (lookAt) {
         lx = clamp((lookAt.x - g.head.x) / (w * 0.22), -1, 1);
         ly = clamp((lookAt.y - g.head.y) / (h * 0.3), -1, 1);
@@ -576,7 +596,12 @@ export function useWorld(dom: WorldDom) {
       const busy = scene.anim && t < scene.animUntil && ['eat', 'yuck', 'refuse', 'surprised', 'confused', 'highfive'].includes(scene.anim);
       if (busy) moveLocked = true;
 
-      if (game === 'ball') {
+      if (ao) {
+        // the game decides where the pet goes; eating mid-game must not freeze it
+        targetX = ao.targetX;
+        speed *= ao.speedMul;
+        moveLocked = false;
+      } else if (game === 'ball') {
         const R = size * 0.11;
         const ground = floor - R;
         if (ball.carried) {

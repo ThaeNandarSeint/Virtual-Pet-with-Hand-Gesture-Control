@@ -6,7 +6,7 @@ import { currentAnim, useSceneStore } from '../../store/sceneStore';
 import { useVisionStatus } from '../../store/visionStore';
 import { EffectsLayer } from './EffectsLayer';
 import { FoodTray } from './FoodTray';
-import { GameHud, GamePicker } from './GameOverlays';
+import { ArcadeResults, GameHud, GamePicker } from './GameOverlays';
 import { HideSpots } from './HideSpots';
 import { Pet } from './Pet';
 import { CURSOR_EMOJI, useWorld, type WorldDom } from './useWorld';
@@ -17,7 +17,8 @@ export function PetScene() {
   const held = useRef<(HTMLDivElement | null)[]>([null, null]);
   const ballRef = useRef<HTMLDivElement>(null);
   const fiveRef = useRef<HTMLDivElement>(null);
-  const dom = useMemo<WorldDom>(() => ({ scene: sceneRef, cursors, held, ball: ballRef, fiveTarget: fiveRef }), []);
+  const arcadeRef = useRef<HTMLCanvasElement>(null);
+  const dom = useMemo<WorldDom>(() => ({ scene: sceneRef, cursors, held, ball: ballRef, fiveTarget: fiveRef, arcade: arcadeRef }), []);
   const { petX, petY, facing, lookX, lookY, petOpacity, layout } = useWorld(dom);
 
   const species = usePetStore((s) => s.species);
@@ -88,11 +89,15 @@ export function PetScene() {
         ✋
       </div>
 
+      {/* arcade mini-games draw here (above the pet, below effects, HUD and hand cursors) */}
+      <canvas ref={arcadeRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+
       <EffectsLayer />
 
       {!game && <FoodTray />}
 
       {game && <GameHud />}
+      <ArcadeResults />
       <GamePicker />
 
       {/* hand cursors + held items (pointer-events none so elementFromPoint sees through them) */}

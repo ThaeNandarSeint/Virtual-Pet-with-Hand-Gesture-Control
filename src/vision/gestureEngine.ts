@@ -119,6 +119,9 @@ export class HandGestureEngine {
         this.pinching = true;
         this.releaseFrames = 0;
       }
+    } else if (analysis.pinchShape < 0.15) {
+      // the hand rolled into a fist – that's not a pinch any more
+      this.pinching = false;
     } else if (r > off) {
       this.releaseFrames++;
       if (r > off + GESTURE_CONFIG.pinchReleaseMargin || this.releaseFrames >= GESTURE_CONFIG.pinchReleaseFrames) this.pinching = false;

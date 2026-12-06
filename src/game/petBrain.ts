@@ -1,6 +1,7 @@
 import { sfx } from '../audio/sfx';
 import { usePetStore } from '../store/petStore';
 import { useSceneStore, type EffectKind, type GameId, type PetAnim } from '../store/sceneStore';
+import { useGameStore } from '../store/gameStore';
 import { foodById } from './items';
 import { levelFromXp, type ChallengeKind } from './progression';
 import { SPECIES, pick, type QuirkId } from './species';
@@ -261,7 +262,8 @@ export function startGame(game: GameId): boolean {
     useSceneStore.setState({ gamePicker: false });
     return false;
   }
-  useSceneStore.setState({ game, gamePicker: false, score: 0 });
+  useSceneStore.setState((st) => ({ game, gamePicker: false, score: 0, gameRun: st.gameRun + 1 }));
+  useGameStore.setState({ arcade: { lives: null, timeLeft: null, result: null } });
   react('excited', 1200);
   sfx.yay();
   return true;
@@ -269,8 +271,29 @@ export function startGame(game: GameId): boolean {
 
 export function endGame() {
   const s = useSceneStore.getState();
-  if (s.game && s.score > 0) toast('🎮', `Game over – score ${s.score}!`);
+  const showedResults = !!useGameStore.getState().arcade.result;
+  if (s.game && s.score > 0 && !showedResults) toast('🎮', `Game over – score ${s.score}!`);
   useSceneStore.setState({ game: null, gamePicker: false, score: 0 });
+  useGameStore.setState({ arcade: { lives: null, timeLeft: null, result: null } });
+}
+
+/** An arcade round ended: pay out coins + friendship, keep the best score, show results. */
+export function finishArcade(gameId: string, score: number, coins: number) {
+  const ps = usePetStore.getState();
+  const prevBest = ps.recordScore(gameId, score);
+  const newBest = score > prevBest && score > 0;
+  if (coins > 0 || score > 0) earn(coins, Math.min(40, 4 + score));
+  useGameStore.setState((st) => ({ arcade: { ...st.arcade, result: { gameId, score, best: Math.max(prevBest, score), newBest, coins } } }));
+  if (newBest) {
+    react('excited', 2000);
+    say('NEW RECORD! 🏆', 2000);
+    sfx.yay();
+  } else if (score > 0) {
+    react('happy', 1500);
+    say(pick(['That was fun!', 'Again? Again!', 'Good game!']), 1600);
+  } else {
+    react('sad', 1200);
+  }
 }
 
 export function openPlayMenu() {

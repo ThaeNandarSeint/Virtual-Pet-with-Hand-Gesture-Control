@@ -25,6 +25,24 @@ If gestures misbehave, open **🧪 Gesture Lab** (Camera panel). It shows the li
 | ✌️ Peace | static | Open/close play mode |
 | ☝️ Point | static | Follow My Finger |
 
+## Games
+
+Show ✌️ (or press 🎮) to open the game picker. Pinch a card in the air to start.
+
+**🕹️ Arcade** rounds are short (about 1 minute or 3 lives). Each round pays coins and friendship XP and keeps your best score:
+
+| Game | Controls | Goal |
+|---|---|---|
+| 🫧 Bubble Bop | Poke bubbles with any fingertip (or pinch them) | Pop chains for ×2/×3 combos. ⭐ is worth 3, and 💣 costs 5 seconds |
+| 🍩 Snack Rain | Move your open palm to steer the pet; swipe to dash | Catch falling food in its mouth, and avoid 🌶️ and 🪨 |
+| ✨ Firefly Catch | Close your hand into a fist around fireflies | Fill the jar at night. Golden ones are worth 3, and 🪲 beetles cost points |
+| 🐾 Paw Says | Copy the pose on the card (✋ ✊ 👍 ✌️ ☝️ 🤏) | Memory game: the sequence grows by one pose every round |
+| 🪄 Magic Trace | Pinch or point to draw over the glowing outline | Trace 5 shapes; accurate ones come to life |
+
+**🐾 Play with your pet**: Catch the Ball, Follow My Finger, Hide & Seek, High Five.
+
+Arcade games live in `src/game/arcade/`. Each is a small `ArcadeGame` module (`init` / `update` / `onEvent`) that draws on one canvas through an `ArcadeCtx` (hands in scene pixels, pet position, `score`, `loseLife`, `petGoTo`…). `components/scene/arcadeRunner.ts` hosts them: timer, lives, pop-ups and payout. To add a game, write a module and append it to `ARCADE_GAMES`.
+
 ## Architecture
 
 ```

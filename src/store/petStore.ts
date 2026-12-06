@@ -42,6 +42,8 @@ export interface PetState {
   cameraWanted: boolean;
   gestureSensitivity: GestureSensitivity;
   pinchCalibration: PinchCalibration | null;
+  /** best arcade score per game id */
+  bestScores: Record<string, number>;
 
   // actions
   adopt: (species: SpeciesId, name: string) => void;
@@ -51,6 +53,8 @@ export interface PetState {
   setCameraWanted: (on: boolean) => void;
   setGestureSensitivity: (s: GestureSensitivity) => void;
   setPinchCalibration: (c: PinchCalibration | null) => void;
+  /** saves the score if it's a new best; returns the previous best */
+  recordScore: (gameId: string, score: number) => number;
   changeStats: (delta: Partial<PetStats>) => void;
   addCoins: (n: number) => void;
   addXp: (n: number) => void;
@@ -90,6 +94,7 @@ export const usePetStore = create<PetState>()(
       cameraWanted: false,
       gestureSensitivity: 'normal',
       pinchCalibration: null,
+      bestScores: {},
 
       adopt: (species, name) => set({ species, name: name.trim() || SPECIES[species].defaultName, onboarded: true }),
       setName: (name) => set({ name: name.slice(0, 18) }),
@@ -98,6 +103,11 @@ export const usePetStore = create<PetState>()(
       setCameraWanted: (cameraWanted) => set({ cameraWanted }),
       setGestureSensitivity: (gestureSensitivity) => set({ gestureSensitivity }),
       setPinchCalibration: (pinchCalibration) => set({ pinchCalibration }),
+      recordScore: (gameId, score) => {
+        const prev = get().bestScores?.[gameId] ?? 0;
+        if (score > prev) set((s) => ({ bestScores: { ...s.bestScores, [gameId]: score } }));
+        return prev;
+      },
       changeStats: (d) =>
         set((s) => ({
           stats: {
